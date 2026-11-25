@@ -48,7 +48,7 @@ def test_mechanics_flow():
     # Нанимаем механика
     res_create = client.post(
         "/mechanics/",
-        json={"name": "Игорь Электрик", "specialty": "Автоэлектрик диагност"},
+        json={"name": "Петя Электрик", "specialty": "Автоэлектрик диагност"},
     )
     assert res_create.status_code == 200
 
@@ -58,7 +58,7 @@ def test_mechanics_flow():
     mechs = res_get.json()
     assert len(mechs) > 0
     # Для электрика ставка должна быть 1800
-    electrician = next(m for m in mechs if m["name"] == "Игорь Электрик")
+    electrician = next(m for m in mechs if m["name"] == "Петя Электрик")
     assert electrician["hourly_rate"] == 1800
 
 
@@ -80,9 +80,9 @@ def test_services_flow():
     assert service["warranty_days"] == 30  # так как цена < 3000
 
 
-# 5. Тест: Заказы (Полный цикл CRUD + Расчеты)
+# 5. Тест: Заказы
 def test_orders_full_crud():
-    # [C] Создаем заказ
+    #Создаем заказ
     res_create = client.post(
         "/orders/",
         json={"car_id": 1, "mechanic_id": 1, "service_id": 1},
@@ -92,25 +92,25 @@ def test_orders_full_crud():
     order_id = order_data["order"]["id"]
     assert "final_price" in order_data
 
-    # [R - All] Читаем все заказы + средний чек
+    #Читаем все заказы + средний чек
     res_all = client.get("/orders/")
     assert res_all.status_code == 200
     assert "average_check" in res_all.json()
     assert res_all.json()["orders_count"] > 0
 
-    # [R - One] Читаем конкретный заказ + расчет зарплаты мастера
+    #Читаем конкретный заказ + расчет зарплаты мастера
     res_one = client.get(f"/orders/{order_id}")
     assert res_one.status_code == 200
     assert "mechanic_payout" in res_one.json()
 
-    # [U] Обновляем статус
+    #Обновляем статус
     res_patch = client.patch(
         f"/orders/{order_id}/status", params={"status": "Выполнен"}
     )
     assert res_patch.status_code == 200
     assert res_patch.json()["new_status"] == "Выполнен"
 
-    # [D] Удаляем заказ с расчетом неустойки и возврата
+    #Удаляем заказ с расчетом неустойки и возврата
     res_delete = client.delete(f"/orders/{order_id}")
     assert res_delete.status_code == 200
     del_data = res_delete.json()
@@ -118,7 +118,7 @@ def test_orders_full_crud():
     assert "refund_amount" in del_data
 
 
-# 6. Тесты ошибок (404 Not Found)
+# 6. Тесты ошибок
 def test_order_not_found():
     # Попытка получить несуществующий заказ
     res = client.get("/orders/999999")
