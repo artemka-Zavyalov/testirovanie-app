@@ -1,0 +1,47 @@
+name: Auto Tests CI with Allure
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  run-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build and run Docker containers
+        run: docker compose up -d --build
+
+      - name: Run Pytest in Docker with Allure
+        run: docker compose exec -T web pytest --alluredir=/code/allure-results
+
+      - name: Upload Allure Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-results
+          path: allure-results
+          retention-days: 14
+
+      - name: Install Allure CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y default-jre
+          wget https://github.com/allure-framework/allure2/releases/download/2.24.1/allure_2.24.1-1_all.deb
+          sudo dpkg -i allure_2.24.1-1_all.deb
+
+      - name: Generate Allure HTML Report
+        run: allure generate allure-results --clean -o allure-report
+
+      - name: Upload Allure HTML Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-html-report
+          path: allure-report
+          retention-days: 14

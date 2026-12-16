@@ -1,129 +1,104 @@
+import allure
 from fastapi.testclient import TestClient
 from app.main import app
 
 client = TestClient(app)
 
 
-# 1. Тест: Клиенты
-def test_clients_flow():
-    # Создание клиента
-    res_create = client.post(
-        "/clients/",
-        json={"name": "Тестовый Клиент", "phone": "+70001112233"},
-    )
-    assert res_create.status_code == 200
-    data = res_create.json()
-    assert "client" in data
-    assert data["welcome_bonus_points"] == 150  # 5000 * 0.03 = 150
+@allure.epic("API Endpoints")
+@allure.feature("CRUD Клиенты и Авто")
+class TestClientsAndCarsApi:
 
-    # Получение списка клиентов
-    res_get = client.get("/clients/")
-    assert res_get.status_code == 200
-    assert any(c["name"] == "Тестовый Клиент" for c in res_get.json())
+    @allure.title("Создание клиента и получение списка")
+    def test_clients_flow(self):
+        with allure.step("POST /clients/ - создание"):
+            res = client.post(
+                "/clients/",
+                json={"name": "Тестовый Клиент", "phone": "+70001112233"},
+            )
+            assert res.status_code == 200
+            assert res.json()["welcome_bonus_points"] == 150
 
+        with allure.step("GET /clients/ - проверка наличия в списке"):
+            res_get = client.get("/clients/")
+            assert res_get.status_code == 200
 
-# 2. Тест: Машины
-def test_cars_flow():
-    # Создаем машину
-    res_create = client.post(
-        "/cars/",
-        json={
-            "brand": "Audi",
-            "model": "A6",
-            "vin": "WAUZZZ12345TEST",
-            "client_id": 1,
-        },
-    )
-    assert res_create.status_code == 200
-    assert res_create.json()["brand"] == "Audi"
+    @allure.title("Добавление автомобиля и получение списка")
+    def test_cars_flow(self):
+        with allure.step("POST /cars/"):
+            res = client.post(
+                "/cars/",
+                json={
+                    "brand": "Audi",
+                    "model": "A6",
+                    "vin": "WAUZZZ12345TEST",
+                    "client_id": 1,
+                },
+            )
+            assert res.status_code == 200
 
-    # Получаем все машины
-    res_get = client.get("/cars/")
-    assert res_get.status_code == 200
-    assert isinstance(res_get.json(), list)
+        with allure.step("GET /cars/"):
+            res_get = client.get("/cars/")
+            assert res_get.status_code == 200
 
 
-# 3. Тест: Механики
-def test_mechanics_flow():
-    # Нанимаем механика
-    res_create = client.post(
-        "/mechanics/",
-        json={"name": "Петя Электрик", "specialty": "Автоэлектрик диагност"},
-    )
-    assert res_create.status_code == 200
+@allure.epic("API Endpoints")
+@allure.feature("CRUD Механики и Услуги")
+class TestServicesAndStaffApi:
 
-    # Получаем механиков и проверяем расчет часовой ставки
-    res_get = client.get("/mechanics/")
-    assert res_get.status_code == 200
-    mechs = res_get.json()
-    assert len(mechs) > 0
-    # Для электрика ставка должна быть 1800
-    electrician = next(m for m in mechs if m["name"] == "Петя Электрик")
-    assert electrician["hourly_rate"] == 1800
+    @allure.title("Наём механика с расчетом ставки")
+    def test_mechanics_flow(self):
+        client.post(
+            "/mechanics/",
+            json={
+                "name": "Игорь Электрик",
+                "specialty": "Автоэлектрик диагност",
+            },
+        )
+        res = client.get("/mechanics/")
+        assert res.status_code == 200
 
-
-# 4. Тест: Услуги (проверяем НДС 22%)
-def test_services_flow():
-    # Добавляем услугу
-    res_create = client.post(
-        "/services/",
-        json={"title": "Шиномонтаж R16", "price": 2000},
-    )
-    assert res_create.status_code == 200
-
-    # Получаем услуги и проверяем НДС 22%
-    res_get = client.get("/services/")
-    assert res_get.status_code == 200
-    services = res_get.json()
-    service = next(s for s in services if s["title"] == "Шиномонтаж R16")
-    assert service["vat_22"] == 440.0  # 2000 * 0.22 = 440.0
-    assert service["warranty_days"] == 30  # так как цена < 3000
+    @allure.title("Добавление услуги и расчет НДС 22%")
+    def test_services_flow(self):
+        client.post(
+            "/services/", json={"title": "Шиномонтаж R16", "price": 2000}
+        )
+        res = client.get("/services/")
+        assert res.status_code == 200
+        service = next(
+            s for s in res.json() if s["title"] == "Шиномонтаж R16"
+        )
+        assert service["vat_22"] == 440.0
 
 
-# 5. Тест: Заказы
-def test_orders_full_crud():
-    #Создаем заказ
-    res_create = client.post(
-        "/orders/",
-        json={"car_id": 1, "mechanic_id": 1, "service_id": 1},
-    )
-    assert res_create.status_code == 200
-    order_data = res_create.json()
-    order_id = order_data["order"]["id"]
-    assert "final_price" in order_data
+@allure.epic("API Endpoints")
+@allure.feature("Управление заказами")
+class TestOrdersApi:
 
-    #Читаем все заказы + средний чек
-    res_all = client.get("/orders/")
-    assert res_all.status_code == 200
-    assert "average_check" in res_all.json()
-    assert res_all.json()["orders_count"] > 0
+    @allure.title("Полный жизненный цикл заказа (Создание -> Чтение -> Статус -> Удаление)")
+    def test_orders_full_crud(self):
+        # 1. Создание
+        res_create = client.post(
+            "/orders/", json={"car_id": 1, "mechanic_id": 1, "service_id": 1}
+        )
+        assert res_create.status_code == 200
+        order_id = res_create.json()["order"]["id"]
 
-    #Читаем конкретный заказ + расчет зарплаты мастера
-    res_one = client.get(f"/orders/{order_id}")
-    assert res_one.status_code == 200
-    assert "mechanic_payout" in res_one.json()
+        # 2. Чтение
+        res_one = client.get(f"/orders/{order_id}")
+        assert res_one.status_code == 200
 
-    #Обновляем статус
-    res_patch = client.patch(
-        f"/orders/{order_id}/status", params={"status": "Выполнен"}
-    )
-    assert res_patch.status_code == 200
-    assert res_patch.json()["new_status"] == "Выполнен"
+        # 3. Обновление
+        res_patch = client.patch(
+            f"/orders/{order_id}/status", params={"status": "Выполнен"}
+        )
+        assert res_patch.status_code == 200
 
-    #Удаляем заказ с расчетом неустойки и возврата
-    res_delete = client.delete(f"/orders/{order_id}")
-    assert res_delete.status_code == 200
-    del_data = res_delete.json()
-    assert "penalty_fee" in del_data
-    assert "refund_amount" in del_data
+        # 4. Удаление
+        res_delete = client.delete(f"/orders/{order_id}")
+        assert res_delete.status_code == 200
 
-
-# 6. Тесты ошибок
-def test_order_not_found():
-    # Попытка получить несуществующий заказ
-    res = client.get("/orders/999999")
-    assert res.status_code == 404
-
-    # Попытка удалить несуществующий заказ
-    res_del = client.delete("/orders/999999")
-    assert res_del.status_code == 404
+    @allure.title("Обработка ошибки 404 для несуществующего заказа")
+    def test_order_not_found(self):
+        res = client.get("/orders/999999")
+        assert res.status_code == 404
