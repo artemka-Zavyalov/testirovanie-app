@@ -14,13 +14,33 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build and run Docker containers
+      - name: Build and start Docker containers
         run: docker compose up -d --build
 
+      # Умное ожидание базы данных: опрашиваем Postgres до реальной готовности
+      - name: Wait for PostgreSQL database to be ready
+        run: |
+          echo "Ожидание готовности PostgreSQL..."
+          for i in {1..30}; do
+            if docker compose exec -T db pg_isready -U user -d autoservice_db; then
+              echo "База данных успешно запущена и готова к работе!"
+              break
+            fi
+            echo "База еще запускается, ждем..."
+            sleep 2
+          done
+
+      # Запуск 30 тестов с генерацией отчета Allure
       - name: Run Pytest in Docker with Allure
         run: docker compose exec -T web pytest --alluredir=/code/allure-results
 
-      - name: Upload Allure Results
+      # Вытаскиваем результаты Allure из контейнера
+      - name: Copy Allure results to host
+        if: always()
+        run: docker compose cp web:/code/allure-results ./allure-results || true
+
+      # Сохраняем сырые файлы Allure
+      - name: Upload Allure Results Artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -28,17 +48,16 @@ jobs:
           path: allure-results
           retention-days: 14
 
-      - name: Install Allure CLI
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y default-jre
-          wget https://github.com/allure-framework/allure2/releases/download/2.24.1/allure_2.24.1-1_all.deb
-          sudo dpkg -i allure_2.24.1-1_all.deb
+      # Генерируем красивый HTML отчет
+      - name: Generate Allure Report
+        uses: simple-elf/allure-report-action@master
+        if: always()
+        with:
+          allure_results: allure-results
+          allure_report: allure-report
 
-      - name: Generate Allure HTML Report
-        run: allure generate allure-results --clean -o allure-report
-
-      - name: Upload Allure HTML Report
+      # Прикрепляем готовый сайт-отчет в артефакты
+      - name: Upload Allure HTML Report Artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
