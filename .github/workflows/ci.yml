@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ "main", "master" ]
 
+# Разрешаем публикацию на GitHub Pages
+permissions:
+  contents: write
+
 jobs:
   run-tests:
     runs-on: ubuntu-latest
@@ -17,38 +21,27 @@ jobs:
       - name: Build and start Docker containers
         run: docker compose up -d --build
 
-      # Умное ожидание базы данных: опрашиваем Postgres до реальной готовности
+      # Ждем базу данных
       - name: Wait for PostgreSQL database to be ready
         run: |
-          echo "Ожидание готовности PostgreSQL..."
           for i in {1..30}; do
             if docker compose exec -T db pg_isready -U user -d autoservice_db; then
-              echo "База данных успешно запущена и готова к работе!"
+              echo "База готова!"
               break
             fi
-            echo "База еще запускается, ждем..."
             sleep 2
           done
 
-      # Запуск 30 тестов с генерацией отчета Allure
+      # Запуск тестов
       - name: Run Pytest in Docker with Allure
         run: docker compose exec -T web pytest --alluredir=/code/allure-results
 
-      # Вытаскиваем результаты Allure из контейнера
+      # Копируем результаты наружу
       - name: Copy Allure results to host
         if: always()
         run: docker compose cp web:/code/allure-results ./allure-results || true
 
-      # Сохраняем сырые файлы Allure
-      - name: Upload Allure Results Artifact
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: allure-results
-          path: allure-results
-          retention-days: 14
-
-      # Генерируем красивый HTML отчет
+      # Генерируем Allure HTML отчет
       - name: Generate Allure Report
         uses: simple-elf/allure-report-action@master
         if: always()
@@ -56,11 +49,10 @@ jobs:
           allure_results: allure-results
           allure_report: allure-report
 
-      # Прикрепляем готовый сайт-отчет в артефакты
-      - name: Upload Allure HTML Report Artifact
-        uses: actions/upload-artifact@v4
+      # САМЫЙ ГЛАВНЫЙ ШАГ: Публикуем отчет в GitHub Pages!
+      - name: Deploy Allure Report to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v3
         if: always()
         with:
-          name: allure-html-report
-          path: allure-report
-          retention-days: 14
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./allure-report
