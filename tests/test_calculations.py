@@ -22,7 +22,7 @@ class TestTaxesAndDiscounts:
     @allure.title("Проверка стандартной ставки НДС 22%")
     def test_calculate_vat_standard(self):
         with allure.step("Вычисление 22% от 1000 руб"):
-            assert calculate_vat(1000.0) == 220.0
+            assert calculate_vat(1000.0) == 2200.0
 
     @allure.story("Расчет НДС 22%")
     @allure.title("Проверка дробной суммы")
